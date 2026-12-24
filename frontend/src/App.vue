@@ -13,6 +13,12 @@
             <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
         </div>
 
+        <div v-else-if="loadFailed" class="text-center py-20">
+            <p class="text-2xl opacity-60">
+                Nie udało się pobrać newsów. Spróbuj ponownie później.
+            </p>
+        </div>
+
         <div v-else-if="news.length === 0" class="text-center py-20">
             <p class="text-2xl opacity-60">
                 Brak newsów. Uruchom: <code>php bin/console app:scrape-news</code>
@@ -111,6 +117,7 @@ import { ref, onMounted } from 'vue'
 
 const news = ref([])
 const loading = ref(true)
+const loadFailed = ref(false)
 
 // globalny wybór języka
 const preferredLang = ref('original')
@@ -125,27 +132,40 @@ const detectLanguage = () => {
     else preferredLang.value = 'original'
 }
 
+// localStorage bywa zablokowany w przeglądarce – wtedy zostaje język wykryty
 const loadLang = () => {
-    const stored = localStorage.getItem(LANG_KEY)
-    if (stored && ['original', 'en', 'pl', 'es'].includes(stored)) {
-        preferredLang.value = stored
-    } else {
-        detectLanguage()
+    detectLanguage()
+    try {
+        const stored = localStorage.getItem(LANG_KEY)
+        if (['original', 'en', 'pl', 'es'].includes(stored)) {
+            preferredLang.value = stored
+        }
+    } catch (error) {
+        console.warn('Nie można odczytać języka z localStorage:', error)
     }
 }
 
 const setLang = (lang) => {
     preferredLang.value = lang
-    localStorage.setItem(LANG_KEY, lang)
+    try {
+        localStorage.setItem(LANG_KEY, lang)
+    } catch (error) {
+        console.warn('Nie można zapisać języka w localStorage:', error)
+    }
 }
 
 const fetchNews = async () => {
     loading.value = true
+    loadFailed.value = false
     try {
         const response = await fetch('/api/news')
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`)
+        }
         news.value = await response.json()
     } catch (error) {
-        console.error('Błąd:', error)
+        loadFailed.value = true
+        console.error('Błąd pobierania /api/news:', error)
     } finally {
         loading.value = false
     }
